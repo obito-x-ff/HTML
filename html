@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vastu Chakra Analyzer</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font --><style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .canvas-container {
+            position: relative;
+            max-width: 900px;
+            height: 600px;
+            background-color: #f7f7f7;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            overflow: hidden; /* Ensure elements don't spill */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            margin: 0 auto;
+        }
+        #mainCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: crosshair;
+        }
+        .controls-card {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        /* Custom track styles for sliders */
+        input[type=range]::-webkit-slider-runnable-track {
+            background: #9ca3af;
+            height: 8px;
+            border-radius: 4px;
+        }
+        input[type=range]::-moz-range-track {
+            background: #9ca3af;
+            height: 8px;
+            border-radius: 4px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background: #10b981; /* Emerald green */
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            margin-top: -4px;
+            cursor: grab;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3);
+        }
+        input[type=range]::-moz-range-thumb {
+            background: #10b981;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            cursor: grab;
+        }
+        /* Style for the custom toggle switch */
+        input[type="checkbox"].toggle-switch {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            cursor: pointer;
+            width: 40px;
+            height: 20px;
+            border-radius: 10px;
+            background-color: #d1d5db; /* gray-300 */
+            transition: background-color 0.2s;
+            position: relative;
+        }
+        input[type="checkbox"].toggle-switch:checked {
+            background-color: #10b981; /* emerald-500 */
+        }
+        input[type="checkbox"].toggle-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background-color: white;
+            transition: transform 0.2s;
+        }
+        input[type="checkbox"].toggle-switch:checked::after {
+            transform: translateX(20px);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold text-gray-800">Digital Vastu Chakra Analyzer</h1>
+            <p class="text-gray-500 mt-2">Upload your floor plan, mark the corners, and analyze the Vastu zones.</p>
+        </header>
+
+        <main class="flex flex-col lg:flex-row gap-8">
+            <!-- Left Panel: Canvas Area --><div class="lg:w-3/5">
+                <div class="canvas-container relative" id="canvasContainer">
+                    <canvas id="mainCanvas" class="w-full h-full"></canvas>
+                    
+                    <!-- Instructions Overlay --><div id="instructionOverlay" class="absolute inset-0 bg-white/70 flex items-center justify-center p-4 transition-opacity duration-300">
+                        <div class="text-center p-6 bg-white shadow-xl rounded-xl border border-gray-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-emerald-500 mx-auto mb-3" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                            </svg>
+                            <h3 class="text-xl font-semibold text-gray-700">Get Started</h3>
+                            <p class="text-gray-500 mt-1">1. Click "Upload Map" below to load your floor plan.</p>
+                            <p class="text-gray-500">2. Click on the map to mark the property corners (4+ points).</p>
+                            <p class="text-gray-500">3. Use the controls on the right to align the Vastu Chakra.</p>
+                        </div>
+                    </div>
+
+                    <!-- Centroid Marker --><div id="centroidMarker" class="absolute w-4 h-4 rounded-full bg-red-600 border-2 border-white shadow-lg" style="display:none; transform: translate(-50%, -50%);" title="Brahmasthan (Center)"></div>
+
+                </div>
+
+                <div class="flex justify-center mt-4">
+                    <label for="mapUpload" class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg shadow-md transition duration-150 ease-in-out">
+                        Upload Map
+                        <input type="file" id="mapUpload" accept="image/*" class="hidden">
+                    </label>
+                    <button id="resetPoints" class="ml-4 bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded-lg shadow-md transition duration-150 ease-in-out" style="display:none;">
+                        Reset Points
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Panel: Controls --><div class="lg:w-2/5 controls-card bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-2">Chakra Controls</h2>
+
+                <!-- Centroid Display --><div class="mb-6 bg-emerald-50 p-4 rounded-lg">
+                    <p class="text-sm font-semibold text-emerald-700">Center (Brahmasthan):</p>
+                    <p id="centroidDisplay" class="text-base text-emerald-800 mt-1">X: --, Y: --</p>
+                </div>
+
+                <!-- Rotation Control --><div class="mb-8">
+                    <label for="rotationSlider" class="block text-lg font-medium text-gray-700 flex justify-between items-center">
+                        Rotation
+                        <span id="rotationValue" class="font-bold text-gray-900 text-xl">0°</span>
+                    </label>
+                    <input type="range" id="rotationSlider" min="0" max="360" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-3">
+                    <p class="text-sm text-gray-500 mt-1">Align North (N) of the Vastu Chakra to the actual North of the property.</p>
+                </div>
+
+                <!-- Scale Control --><div class="mb-8">
+                    <label for="scaleSlider" class="block text-lg font-medium text-gray-700 flex justify-between items-center">
+                        Scale
+                        <span id="scaleValue" class="font-bold text-gray-900 text-xl">1.0x</span>
+                    </label>
+                    <input type="range" id="scaleSlider" min="0.5" max="3.0" step="0.1" value="1.0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-3">
+                    <p class="text-sm text-gray-500 mt-1">Adjust the size of the Chakra overlay.</p>
+                </div>
+
+                <!-- Opacity Control --><div class="mb-8">
+                    <label for="opacitySlider" class="block text-lg font-medium text-gray-700 flex justify-between items-center">
+                        Opacity
+                        <span id="opacityValue" class="font-bold text-gray-900 text-xl">100%</span>
+                    </label>
+                    <input type="range" id="opacitySlider" min="0" max="100" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-3">
+                    <p class="text-sm text-gray-500 mt-1">Change the transparency of the compass overlay.</p>
+                </div>
+
+                <!-- Display Options --><h3 class="text-xl font-bold text-gray-800 mt-8 mb-4">Display Options</h3>
+                <ul class="space-y-3">
+                    <li class="flex justify-between items-center">
+                        <span class="text-gray-600">16 Directions</span>
+                        <input type="checkbox" id="toggleDirections" class="toggle-switch" checked>
+                    </li>
+                </ul>
+
+                <button id="exportMap" class="mt-8 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-6 rounded-lg shadow-xl transition duration-150 ease-in-out">
+                    Export Map
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Global variables for Canvas and Image
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvasContainer');
+        const mapUpload = document.getElementById('mapUpload');
+        const instructionOverlay = document.getElementById('instructionOverlay');
+        const resetPointsButton = document.getElementById('resetPoints');
+        const centroidMarker = document.getElementById('centroidMarker');
+        const centroidDisplay = document.getElementById('centroidDisplay');
+        const toggleDirections = document.getElementById('toggleDirections'); 
+        const exportMapButton = document.getElementById('exportMap'); 
+
+        let floorPlanImage = null;
+        let corners = []; 
+        let centroid = { x: 0, y: 0 };
+        let isMapLoaded = false;
+
+        // Control state
+        let rotation = 0; 
+        let scale = 1.0; 
+        let opacity = 1.0; 
+        let showChakra = true; 
+
+        // --- Geometric Calculation Function (Centroid/Brahmasthan) ---
+
+        /**
+         * Calculates the geometric centroid (center) of an irregular polygon.
+         * The standard formula for finding the centroid of a polygon.
+         * @param {Array<{x: number, y: number}>} points List of corner points.
+         * @returns {{x: number, y: number}} The centroid point.
+         */
+        function calculateCentroid(points) {
+            if (points.length < 3) {
+                // If not enough points, return the average (or 0,0)
+                return { x: points.reduce((sum, p) => sum + p.x, 0) / (points.length || 1), 
+                         y: points.reduce((sum, p) => sum + p.y, 0) / (points.length || 1) };
+            }
+
+            let signedArea = 0.0;
+            let centroidX = 0.0;
+            let centroidY = 0.0;
+            const n = points.length;
+
+            for (let i = 0; i < n; i++) {
+                const p1 = points[i];
+                const p2 = points[(i + 1) % n]; // Wrap around to the first point
+
+                const crossProduct = (p1.x * p2.y - p2.x * p1.y);
+                
+                signedArea += crossProduct;
+                centroidX += (p1.x + p2.x) * crossProduct;
+                centroidY += (p1.y + p2.y) * crossProduct;
+            }
+
+            const area = signedArea / 2.0;
+
+            if (Math.abs(area) < 1e-9) {
+                // Area is zero, return simple average
+                 return { x: points.reduce((sum, p) => sum + p.x, 0) / n, 
+                          y: points.reduce((sum, p) => sum + p.y, 0) / n };
+            }
+
+            centroidX = centroidX / (6.0 * area);
+            centroidY = centroidY / (6.0 * area);
+
+            return { x: centroidX, y: centroidY };
+        }
+        
+        // --- Canvas Drawing Functions ---
+
+        /**
+         * The main drawing loop. Clears the canvas and redraws all elements.
+         */
+        function redrawCanvas() {
+            // Check if a map is loaded before attempting to draw
+            if (!isMapLoaded) {
+                 // Even if map is not loaded, we might need to clear canvas when resizing
+                 ctx.clearRect(0, 0, canvas.width, canvas.height);
+                 return;
+            }
+
+            // 1. Clear the canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 2. Draw the floor plan image
+            if (floorPlanImage) {
+                ctx.drawImage(floorPlanImage, 0, 0, canvas.width, canvas.height);
+            }
+
+            // 3. Draw the property boundary (Polygon)
+            if (corners.length >= 2) {
+                ctx.strokeStyle = '#2563eb'; // Blue
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(corners[0].x, corners[0].y);
+                for (let i = 1; i < corners.length; i++) {
+                    ctx.lineTo(corners[i].x, corners[i].y);
+                }
+                if (corners.length > 2) {
+                    ctx.closePath();
+                }
+                ctx.stroke();
+            }
+
+            // 4. Draw corner points
+            corners.forEach((p, index) => {
+                // Draw circle marker
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw number label
+                ctx.fillStyle = 'white';
+                ctx.font = '10px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(index + 1, p.x, p.y);
+            });
+
+            // 5. Draw the Vastu Chakra (Compass Rose) - ONLY IF the toggle is ON and 4+ corners
+            if (corners.length >= 4 && showChakra) {
+                drawVastuChakra();
+            }
+        }
+
+        /**
+         * Draws a small compass rose graphic at the center of the Vastu Chakra.
+         */
+        function drawCenterCompass(x, y, rotationRad) {
+            ctx.save(); // Save the state before translating and rotating
+            ctx.translate(x, y); // Move origin to the center
+            ctx.rotate(rotationRad); // Apply rotation
+
+            const size = 18; // Size of the compass arrow
+            const centerDotRadius = 4;
+            
+            // Draw the North pointer (Red triangle)
+            ctx.beginPath();
+            ctx.moveTo(0, -size);
+            ctx.lineTo(-size / 3, 0);
+            ctx.lineTo(size / 3, 0);
+            ctx.closePath();
+            ctx.fillStyle = '#dc2626'; // Red for North
+            ctx.fill();
+
+            // Draw the South pointer (Gray triangle)
+            ctx.beginPath();
+            ctx.moveTo(0, size);
+            ctx.lineTo(-size / 3, 0);
+            ctx.lineTo(size / 3, 0);
+            ctx.closePath();
+            ctx.fillStyle = '#4b5563'; // Gray for South
+            ctx.fill();
+
+            // Draw a white circle outline
+            ctx.beginPath();
+            ctx.arc(0, 0, centerDotRadius + 2, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            
+            // Draw the center circle
+            ctx.beginPath();
+            ctx.arc(0, 0, centerDotRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#000000'; // Black center dot
+            ctx.fill();
+
+            ctx.restore(); // Restore the canvas state
+        }
+
+
+        /**
+         * Draws the 16-point Vastu Chakra centered on the calculated centroid.
+         */
+        function drawVastuChakra() {
+            if (!centroid.x || !centroid.y) return;
+
+            // --- Setup ---
+            ctx.save(); // Save the current canvas state
+
+            // Set global opacity
+            ctx.globalAlpha = opacity;
+
+            // --- Define Compass Constants ---
+            const zones = [
+                { name: 'N', angle: 0 }, { name: 'NNE', angle: 22.5 },
+                { name: 'NE', angle: 45 }, { name: 'ENE', angle: 67.5 },
+                { name: 'E', angle: 90 }, { name: 'ESE', angle: 112.5 },
+                { name: 'SE', angle: 135 }, { name: 'SSE', angle: 157.5 },
+                { name: 'S', angle: 180 }, { name: 'SSW', angle: 202.5 },
+                { name: 'SW', angle: 225 }, { name: 'WSW', angle: 247.5 },
+                { name: 'W', angle: 270 }, { name: 'WNW', angle: 292.5 },
+                { name: 'NW', angle: 315 }, { name: 'NNW', angle: 337.5 },
+            ];
+
+            const rotationRad = rotation * Math.PI / 180;
+            
+            const minDimension = Math.min(canvas.width, canvas.height);
+
+            // 1. SCALED RADIUS (MANDALA/LINES): Defines the size of the chakra lines and the dashed circle. (AFFECTED BY SCALE)
+            const baseRadius = minDimension * 0.45;
+            const mandalaRadius = baseRadius * scale; 
+            
+            // 2. FIXED LABEL RADIUS: This is the position for the labels.
+            // It is fixed to the distance corresponding to the minimum scale (0.5x) plus a small buffer (15px) 
+            // to ensure separation from the line when the line is at its minimum length.
+            const labelPositionRadius = (baseRadius * 0.5) + 15; 
+            
+            const lineEndRadius = mandalaRadius; 
+
+            // --- DRAW MANDALA CIRCLE (Dashed line) ---
+            ctx.beginPath();
+            ctx.arc(centroid.x, centroid.y, mandalaRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = '#4b5563'; // Gray
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]); // Dashed effect
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset line style
+
+            // --- DRAWING LOOP SETUP ---
+            // Set Font
+            ctx.font = 'bold 16px Inter'; 
+
+            zones.forEach(zone => {
+                // 1. Calculate the Global Angle
+                // Adjust angle so 0 (North) is at the top (-90 degrees offset) + user rotation
+                const vastuAngleRad = (zone.angle - 90) * Math.PI / 180;
+                const globalAngleRad = vastuAngleRad + rotationRad;
+                
+                // 2. Line End Point (Global Coordinates) - Uses SCALED radius
+                const endX = centroid.x + lineEndRadius * Math.cos(globalAngleRad);
+                const endY = centroid.y + lineEndRadius * Math.sin(globalAngleRad);
+
+                // --- Line Drawing (Global Coordinates) ---
+                ctx.strokeStyle = '#333333'; 
+                ctx.lineWidth = 2; 
+
+                ctx.beginPath();
+                ctx.moveTo(centroid.x, centroid.y);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+
+                // 3. --- Label Drawing (Always Upright/Horizontal) ---
+                
+                // Calculate position using the FIXED LABEL POSITION RADIUS
+                const textX = centroid.x + labelPositionRadius * Math.cos(globalAngleRad);
+                const textY = centroid.y + labelPositionRadius * Math.sin(globalAngleRad);
+                
+                // Calculate the true angle (0=North, 90=East, etc.)
+                let angleDegrees = (zone.angle + rotation) % 360;
+                if (angleDegrees < 0) angleDegrees += 360; 
+
+                let offsetX = 0;
+                let offsetY = 0;
+
+                // Determine text alignment and baseline to push the text outward
+                if (zone.name.length === 1) { // N, E, S, W
+                    ctx.font = 'bold 18px Inter'; // Slightly larger for cardinal directions
+                } else {
+                    ctx.font = 'bold 14px Inter'; // Smaller for inter-cardinal directions
+                }
+                
+                // Adjust alignment based on 360-degree position
+                const halfSector = 22.5 / 2; // 11.25 degrees
+                
+                if (angleDegrees >= 360 - halfSector || angleDegrees < halfSector) { // N (Top)
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'bottom';
+                    offsetY = -3;
+                } else if (angleDegrees >= halfSector && angleDegrees < 90 - halfSector) { // NNE, NE (Top-Right)
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'bottom';
+                    offsetX = 3;
+                    offsetY = -3;
+                } else if (angleDegrees >= 90 - halfSector && angleDegrees < 90 + halfSector) { // E (Right)
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    offsetX = 3;
+                } else if (angleDegrees >= 90 + halfSector && angleDegrees < 180 - halfSector) { // ESE, SE (Bottom-Right)
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'top';
+                    offsetX = 3;
+                    offsetY = 3;
+                } else if (angleDegrees >= 180 - halfSector && angleDegrees < 180 + halfSector) { // S (Bottom)
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                    offsetY = 3;
+                } else if (angleDegrees >= 180 + halfSector && angleDegrees < 270 - halfSector) { // SSW, SW (Bottom-Left)
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'top';
+                    offsetX = -3;
+                    offsetY = 3;
+                } else if (angleDegrees >= 270 - halfSector && angleDegrees < 270 + halfSector) { // W (Left)
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    offsetX = -3;
+                } else { // WNW, NW, NNW (Top-Left)
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'bottom';
+                    offsetX = -3;
+                    offsetY = -3;
+                }
+
+                // Removed the white stroke for better visual clarity without a contrasting border
+
+                // Draw the actual black text on top
+                ctx.fillStyle = (zone.name === 'N' ? '#dc2626' : '#000000'); // Make 'N' red for emphasis
+                ctx.fillText(zone.name, textX + offsetX, textY + offsetY);
+
+            });
+
+            // 4. Draw the center compass rose
+            drawCenterCompass(centroid.x, centroid.y, rotationRad);
+
+            ctx.restore(); // Restore the initial canvas state 
+        }
+        
+        /**
+         * Converts the canvas content to an image file (PNG) and triggers a download.
+         */
+        function exportCanvasAsImage() {
+            if (!isMapLoaded) {
+                console.warn("Cannot export: No map is currently loaded.");
+                return;
+            }
+
+            // 1. Get the data URL of the canvas content
+            const dataURL = canvas.toDataURL('image/png'); 
+
+            // 2. Create a temporary link element
+            const link = document.createElement('a');
+            
+            // 3. Set the download filename
+            link.download = 'vastu_analysis.png';
+            
+            // 4. Set the data URL as the link's target
+            link.href = dataURL;
+            
+            // 5. Append the link to the document (necessary for some browsers)
+            document.body.appendChild(link);
+            
+            // 6. Programmatically click the link to trigger the download
+            link.click();
+            
+            // 7. Remove the link element
+            document.body.removeChild(link);
+        }
+
+        // --- Event Handlers and Initializers ---
+
+        /**
+         * Resizes the canvas to match the container dimensions.
+         */
+        function resizeCanvas() {
+            canvas.width = canvasContainer.clientWidth;
+            canvas.height = canvasContainer.clientHeight;
+            redrawCanvas();
+        }
+
+        /**
+         * Handles the image upload and initialization.
+         */
+        mapUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                floorPlanImage = new Image();
+                floorPlanImage.onload = () => {
+                    isMapLoaded = true;
+                    instructionOverlay.style.opacity = '0';
+                    setTimeout(() => { instructionOverlay.style.display = 'none'; }, 300);
+                    corners = []; 
+                    resetPointsButton.style.display = 'inline-block';
+                    // Show export button when map is loaded
+                    exportMapButton.style.display = 'block'; 
+                    centroidMarker.style.display = 'none';
+                    redrawCanvas();
+                };
+                floorPlanImage.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        /**
+         * Handles user clicks to mark property corners.
+         */
+        canvas.addEventListener('click', (e) => {
+            if (!isMapLoaded) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            corners.push({ x, y });
+            
+            if (corners.length >= 4) { // Only calculate after 4+ points
+                centroid = calculateCentroid(corners);
+                centroidDisplay.textContent = `X: ${Math.round(centroid.x)}, Y: ${Math.round(centroid.y)}`;
+                
+                // Update the centroid marker position (optional HTML overlay)
+                centroidMarker.style.left = `${centroid.x}px`;
+                centroidMarker.style.top = `${centroid.y}px`;
+                // Keeping the HTML marker hidden as we now draw the compass on the canvas
+                centroidMarker.style.display = 'none'; 
+            } else {
+                centroidMarker.style.display = 'none';
+                centroidDisplay.textContent = 'X: --, Y: --';
+            }
+            redrawCanvas();
+        });
+
+        /**
+         * Resets the corner points and centroid.
+         */
+        resetPointsButton.addEventListener('click', () => {
+            corners = [];
+            centroid = { x: 0, y: 0 };
+            centroidDisplay.textContent = 'X: --, Y: --';
+            centroidMarker.style.display = 'none';
+            redrawCanvas();
+        });
+
+        // --- Export Feature Handler ---
+        exportMapButton.addEventListener('click', exportCanvasAsImage);
+
+
+        // --- Slider Event Listeners ---
+
+        const rotationSlider = document.getElementById('rotationSlider');
+        const rotationValueDisplay = document.getElementById('rotationValue');
+        rotationSlider.addEventListener('input', (e) => {
+            rotation = parseFloat(e.target.value);
+            rotationValueDisplay.textContent = `${rotation}°`;
+            redrawCanvas();
+        });
+
+        const scaleSlider = document.getElementById('scaleSlider');
+        const scaleValueDisplay = document.getElementById('scaleValue');
+        scaleSlider.addEventListener('input', (e) => {
+            scale = parseFloat(e.target.value);
+            scaleValueDisplay.textContent = `${scale.toFixed(1)}x`;
+            redrawCanvas();
+        });
+
+        const opacitySlider = document.getElementById('opacitySlider');
+        const opacityValueDisplay = document.getElementById('opacityValue');
+        opacitySlider.addEventListener('input', (e) => {
+            opacity = parseFloat(e.target.value) / 100;
+            opacityValueDisplay.textContent = `${e.target.value}%`;
+            redrawCanvas();
+        });
+
+        toggleDirections.addEventListener('change', (e) => {
+            showChakra = e.target.checked;
+            redrawCanvas();
+        });
+
+
+        // --- Initial Setup ---
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas(); 
+        
+        // Ensure export button is hidden on initial load
+        if (!isMapLoaded) {
+            exportMapButton.style.display = 'none';
+        }
+    </script>
+
+</body>
+</html>
